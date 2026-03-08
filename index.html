@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OS Command Injection Lab</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background: #f4f4f4; }
+        .container { background: white; padding: 30px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); }
+        input[type="text"] { width: 300px; padding: 10px; font-size: 16px; }
+        button { padding: 10px 20px; background: #007bff; color: white; border: none; cursor: pointer; font-size: 16px; }
+        button:hover { background: #0056b3; }
+        pre { background: #000; color: #00ff00; padding: 15px; overflow-x: auto; border-radius: 4px; font-family: monospace; }
+        .warning { background: #fff3cd; border: 1px solid #ffeaa7; padding: 15px; border-radius: 4px; margin-bottom: 20px; }
+        h1 { color: #333; }
+        .hint { color: #666; font-style: italic; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🔒 Vulnerable Ping Tool (Educational Lab)</h1>
+        <div class="warning">
+            <strong>Lab Goal:</strong> This simulates OS command injection. Enter an IP to "ping". Try injecting commands like <code>127.0.0.1; whoami</code> or <code>127.0.0.1 | ls</code> to "execute" arbitrary commands. <br>
+            <strong>Real vuln:</strong> Unsanitized user input concatenated into "shell" command.[web:16]
+        </div>
+        <input type="text" id="ipInput" placeholder="Enter IP (e.g., 127.0.0.1)" value="127.0.0.1">
+        <button onclick="executePing()">Ping Target</button>
+        <p class="hint">Hints: Use ; & | && to chain commands. Try whoami, ls, pwd, cat /etc/passwd (simulated).</p>
+        <h3>Command Output:</h3>
+        <pre id="output">Enter an IP and click Ping...</pre>
+    </div>
+
+    <script>
+        // Vulnerable "backend" simulator - NO SANITIZATION!
+        function executePing() {
+            const userInput = document.getElementById('ipInput').value.trim();
+            if (!userInput) return;
+
+            // VULNERABLE: Direct concatenation (like shell_exec('ping -c 4 ' + userInput))
+            const command = `ping -c 4 ${userInput}`;  // Injection point here!
+
+            // Simulate command parsing & execution (splits on shell separators)
+            const output = simulateShellExecution(command);
+            document.getElementById('output').textContent = output;
+        }
+
+        // Simulated shell: Parses common injections (educational only, not real exec)
+        function simulateShellExecution(cmd) {
+            const parts = cmd.split(/;\s*|\s*\|\s*|\s*&&\s*|&\s*/).map(p => p.trim()).filter(Boolean);
+            let result = `Executing: ${cmd}\n\n`;
+
+            parts.forEach((part, index) => {
+                result += simulateCommand(part) + '\n';
+            });
+
+            return result;
+        }
+
+        // Command simulator with common examples (extend as needed)
+        function simulateCommand(cmd) {
+            cmd = cmd.toLowerCase().trim();
+            if (cmd.includes('ping') && cmd.match(/\d+\.\d+\.\d+\.\d+/)) {
+                return `PING ${cmd.match(/(\d+\.\d+\.\d+\.\d+)/)?.[1] || 'target'}: 64 bytes from localhost: icmp_seq=1 ttl=64 time=0.1 ms\n--- 4 packets received ---`;
+            }
+            if (cmd.includes('whoami')) return 'www-data';  // Simulated user[web:17]
+            if (cmd.includes('id')) return 'uid=33(www-data) gid=33(www-data)';
+            if (cmd.includes('ls') || cmd.includes('dir')) return 'bin  etc  home  usr  var  flag.txt (simulated files)';
+            if (cmd.includes('pwd')) return '/var/www/html';
+            if (cmd.includes('cat /etc/passwd')) return 'root:x:0:0:root:/root:/bin/bash\nwww-data:x:33:33:www-data:/var/www:/bin/sh\n... (truncated)';
+            if (cmd.includes('sleep') || cmd.includes('ping -c 10')) return '(Simulated delay: Command slept for 10s)';
+            return `${cmd}: command not found (but executed!)`;
+        }
+    </script>
+</body>
+</html>
